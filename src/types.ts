@@ -1,12 +1,11 @@
-
 export enum SpecialStat {
-  STRENGTH = 'Force',
-  PERCEPTION = 'Perception',
-  ENDURANCE = 'Endurance',
-  CHARISMA = 'Charisme',
-  INTELLIGENCE = 'Intelligence',
-  AGILITY = 'Agilité',
-  LUCK = 'Chance'
+  STRENGTH = "Force",
+  PERCEPTION = "Perception",
+  ENDURANCE = "Endurance",
+  CHARISMA = "Charisme",
+  INTELLIGENCE = "Intelligence",
+  AGILITY = "Agilité",
+  LUCK = "Chance",
 }
 
 export interface PlayerStats {
@@ -56,9 +55,15 @@ export interface Scene {
   itemsGained?: string[];
   itemsLost?: string[];
   capsGained?: number;
+  requiresImageUpdate?: boolean;
 }
 
-export type GameState = 'HOME' | 'CHARACTER_CREATION' | 'ADVENTURE' | 'COMBAT' | 'GAMEOVER';
+export type GameState =
+  | "HOME"
+  | "CHARACTER_CREATION"
+  | "ADVENTURE"
+  | "COMBAT"
+  | "GAMEOVER";
 
 export interface SaveData {
   id: string;

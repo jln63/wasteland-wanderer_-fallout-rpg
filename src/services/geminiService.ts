@@ -1,8 +1,7 @@
+import { GoogleGenAI, PersonGeneration, Type } from "@google/genai";
+import { Player, Scene, SpecialStat } from "../types";
 
-import { GoogleGenAI, Type } from "@google/genai";
-import { Scene, Player, SpecialStat } from "../types";
-
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY || "" });
+const ai = new GoogleGenAI({ apiKey: import.meta.env.VITE_API_KEY || "" });
 
 const STORY_SYSTEM_INSTRUCTION = `
  
@@ -16,13 +15,9 @@ DIRECTIVES NARRATIVES :
 1.1.  **Rétro-futurisme Cynique :** Ton langage doit mélanger l'enthousiasme naïf d'une publicité des années 50 ("Golly gee!", "Formidable !", "Citoyen") avec la description crue et morbide de la réalité post-apocalyptique (sang, radiation, trahison). L'humour doit être noir comme une marée noire.
 
 1.2.  **Intégration Profonde du Lore :** N'utilise pas de termes génériques.
-
     * Ne dis pas "monnaie", dis "Capsules".
-
     * Ne dis pas "potion de soin", dis "Stimpak".
-
     * Ne dis pas "zombie", dis "Goule Sauvage".
-
     * Mentionne des factions spécifiques (Confrérie de l'Acier, RNC, Légion de Caesar, L'Institut, Les Disciples de l'Apocalypse, Pillards Toxiques) et des lieux emblématiques (Vault-Tec, RobCo, Nuka-Cola, Super Duper Mart).
 
 1.3.  **Atmosphère Sensorielle :** Décris le cliquetis du compteur Geiger, le goût métallique de l'eau irradiée, la lumière verte maladive des lampes à fusion.
@@ -33,7 +28,8 @@ DIRECTIVES NARRATIVES :
 4. CHOIX FLEXIBLES : Propose 3 à 4 choix. propose au joueur (que tu appelleras "Résident de l'Abri", "Vagabond" ou "Tas de viande", selon ton humeur)
 5. TESTS DE STATISTIQUES (S.P.E.C.I.A.L.) : La difficulté (difficulty) DOIT être un entier compris entre 1 et 10. JAMAIS au-dessus de 10.
 6. BUTIN ET RÉCOMPENSES : Donne parfois des objets (ex: "Stimpak", "Rad-X", "Pistolet Laser") ou des Capsules.
-7. NON-LINÉARITÉ : Assure-toi que les choix reflètent l'inventaire ou les stats du joueur.
+7. GESTION DES IMAGES : Mets 'requiresImageUpdate' à true UNIQUEMENT si le joueur change de lieu important ou si l'environnement visuel change radicalement. Sinon, laisse le à false pour économiser l'énergie du terminal.
+8. NON-LINÉARITÉ : Assure-toi que les choix reflètent l'inventaire ou les stats du joueur.
 
 Le format de sortie DOIT être du JSON correspondant au schéma fourni.
 `;
@@ -43,7 +39,11 @@ const SCENE_SCHEMA = {
   properties: {
     title: { type: Type.STRING },
     description: { type: Type.STRING },
-    imagePrompt: { type: Type.STRING, description: "Un prompt détaillé pour générer une image de fond de cette scène (style Fallout)." },
+    imagePrompt: {
+      type: Type.STRING,
+      description:
+        "Un prompt détaillé pour générer une image de fond de cette scène (style Fallout).",
+    },
     itemsGained: { type: Type.ARRAY, items: { type: Type.STRING } },
     itemsLost: { type: Type.ARRAY, items: { type: Type.STRING } },
     capsGained: { type: Type.NUMBER },
@@ -58,14 +58,22 @@ const SCENE_SCHEMA = {
             type: Type.OBJECT,
             properties: {
               stat: { type: Type.STRING, enum: Object.values(SpecialStat) },
-              difficulty: { type: Type.NUMBER, description: "Entier entre 1 et 10" }
-            }
-          }
+              difficulty: {
+                type: Type.NUMBER,
+                description: "Entier entre 1 et 10",
+              },
+            },
+          },
         },
-        required: ["text", "nextScenePrompt"]
-      }
+        required: ["text", "nextScenePrompt"],
+      },
     },
     isCombat: { type: Type.BOOLEAN },
+    requiresImageUpdate: {
+      type: Type.BOOLEAN,
+      description:
+        "Doit être true uniquement si le lieu change ou si un changement visuel majeur se produit.",
+    },
     enemy: {
       type: Type.OBJECT,
       properties: {
@@ -73,11 +81,11 @@ const SCENE_SCHEMA = {
         hp: { type: Type.NUMBER },
         maxHp: { type: Type.NUMBER },
         damage: { type: Type.STRING },
-        description: { type: Type.STRING }
-      }
-    }
+        description: { type: Type.STRING },
+      },
+    },
   },
-  required: ["title", "description", "choices", "imagePrompt"]
+  required: ["title", "description", "choices", "imagePrompt"],
 };
 
 export const generateInitialScene = async (player: Player): Promise<Scene> => {
@@ -86,52 +94,67 @@ export const generateInitialScene = async (player: Player): Promise<Scene> => {
   Le joueur explore une zone mystérieuse des Terres Désolées. Focus sur la découverte.`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-3-flash-preview',
+    model: "models/gemini-3-flash-preview",
     contents: prompt,
     config: {
       systemInstruction: STORY_SYSTEM_INSTRUCTION,
       responseMimeType: "application/json",
-      responseSchema: SCENE_SCHEMA
-    }
+      responseSchema: SCENE_SCHEMA,
+    },
   });
 
   return JSON.parse(response.text);
 };
 
-export const generateNextScene = async (player: Player, choicePrompt: string, history: string[]): Promise<Scene> => {
+export const generateNextScene = async (
+  player: Player,
+  choicePrompt: string,
+  history: string[],
+): Promise<Scene> => {
   const prompt = `Le joueur a choisi : "${choicePrompt}". 
   Inventaire actuel : ${player.inventory.join(", ")}.
   Continue l'histoire en français, emphase sur l'exploration.
   Historique récent : ${history.slice(-3).join(" -> ")}.`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-3-flash-preview',
+    model: "models/gemini-3-flash-preview",
     contents: prompt,
     config: {
       systemInstruction: STORY_SYSTEM_INSTRUCTION,
       responseMimeType: "application/json",
-      responseSchema: SCENE_SCHEMA
-    }
+      responseSchema: SCENE_SCHEMA,
+    },
   });
 
   return JSON.parse(response.text);
 };
 
-export const generateBackgroundImage = async (prompt: string): Promise<string> => {
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash-image',
-    contents: {
-      parts: [{ text: `Fallout post-apocalyptic style, high detail, wasteland wasteland, cinematic lighting, 1950s retro-futurism: ${prompt}` }]
-    },
-    config: {
-      imageConfig: { aspectRatio: "16:9" }
-    }
-  });
+export const generateBackgroundImage = async (
+  prompt: string,
+): Promise<string> => {
+  try {
+    const response = await ai.models.generateImages({
+      model: "models/imagen-4.0-generate-001",
+      prompt: `Fallout post-apocalyptic style, high detail, wasteland, cinematic lighting, 1950s retro-futurism: ${prompt}`,
+      config: {
+        numberOfImages: 1,
+        outputMimeType: "image/jpeg",
+        personGeneration: PersonGeneration.ALLOW_ADULT,
+        aspectRatio: "1:1",
+        imageSize: "1K",
+      },
+    });
 
-  for (const part of response.candidates[0].content.parts) {
-    if (part.inlineData) {
-      return `data:image/png;base64,${part.inlineData.data}`;
+    if (response.generatedImages && response.generatedImages.length > 0) {
+      const imageData = response.generatedImages[0].image.imageBytes;
+      if (imageData) {
+        return `data:image/jpeg;base64,${imageData}`;
+      }
     }
+  } catch (error) {
+    console.error("Erreur Imagen (Quota ou Configuration) :", error);
+    // Retourne une image fallback thématique pour ne pas bloquer le joueur
+    return "https://images.unsplash.com/photo-1505672678657-cc7037095e60?q=80&w=1200";
   }
-  return "https://picsum.photos/1200/675";
+  return "https://images.unsplash.com/photo-1505672678657-cc7037095e60?q=80&w=1200";
 };
